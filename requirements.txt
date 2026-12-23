@@ -1,0 +1,3 @@
+openlineage-python==1.56.0
+fastapi
+uvicorn

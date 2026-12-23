@@ -1,0 +1,54 @@
+# Marquez公式のdocker-compose（v0.51.1）をもとに、このリポジトリ単体で起動できるようにしたもの。
+#   https://github.com/MarquezProject/marquez/blob/0.51.1/docker-compose.yml
+#   https://github.com/MarquezProject/marquez/blob/0.51.1/docker-compose.web.yml
+# 検索機能（OpenSearch）は使用しないため省略している。
+# 公式版がdocker/volumes.shで別途配置するwait-for-it.shの代わりに、DBのhealthcheckで起動順を制御する。
+name: datalineage-sample
+
+services:
+  api:
+    image: "marquezproject/marquez:${MARQUEZ_TAG:-0.51.1}"
+    environment:
+      - MARQUEZ_PORT=5000
+      - MARQUEZ_ADMIN_PORT=5001
+      - POSTGRES_HOST=db
+      - SEARCH_ENABLED=false
+    ports:
+      - "127.0.0.1:${API_PORT:-5000}:5000"
+      - "127.0.0.1:${API_ADMIN_PORT:-5001}:5001"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: "marquezproject/marquez-web:${MARQUEZ_TAG:-0.51.1}"
+    environment:
+      - MARQUEZ_HOST=api
+      - MARQUEZ_PORT=5000
+      - WEB_PORT=3000
+      - REACT_APP_ADVANCED_SEARCH=false
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      - api
+
+  db:
+    image: postgres:14
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=password
+      - MARQUEZ_DB=marquez
+      - MARQUEZ_USER=marquez
+      - MARQUEZ_PASSWORD=marquez
+    volumes:
+      - ./docker/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # 初期化中の一時サーバーはTCPで待ち受けないため、-hを指定して初期化完了後にのみ成功させる。
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "marquez", "-d", "marquez"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+volumes:
+  db-data:
